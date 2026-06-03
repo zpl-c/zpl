@@ -47,4 +47,28 @@ MODULE(table, {
 
         unit_table_destroy(&t1);
     });
+
+    IT("should mix keys before bucket assignment", {
+        unit_table t1 = {0};
+        unit_table_init(&t1, zpl_heap());
+        t1.seed = 0;
+        unit_table_rehash(&t1, 64);
+
+        for (int i = 0; i < 16; ++i) {
+            unit_table_set(&t1, cast(zpl_u64)(i * 64), i);
+        }
+
+        zpl_isize bucket_zero_count = 0;
+        for (zpl_isize idx = t1.hashes[0]; idx >= 0; idx = t1.entries[idx].next) {
+            bucket_zero_count++;
+        }
+
+        LESSER(bucket_zero_count, 16);
+
+        for (int i = 0; i < 16; ++i) {
+            EQUALS(i, *unit_table_get(&t1, cast(zpl_u64)(i * 64)));
+        }
+
+        unit_table_destroy(&t1);
+    });
 });
