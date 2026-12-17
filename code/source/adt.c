@@ -406,7 +406,7 @@ char *zpl_adt_parse_number(zpl_adt_node *node, char* base_str) {
         lead_digit = false;
         buf[ib++] = '0';
         do {
-            buf[ib++] = *e;
+            if (ib < (zpl_isize)sizeof(buf) - 1) buf[ib++] = *e;
         } while (zpl_char_is_digit(*++e));
     } else {
         if (!zpl_strncmp(e, "0x", 2) || !zpl_strncmp(e, "0X", 2)) { node_props = ZPL_ADT_PROPS_IS_HEX; }
@@ -416,7 +416,10 @@ char *zpl_adt_parse_number(zpl_adt_node *node, char* base_str) {
             return ++base_str;
         }
 
-        while (zpl_char_is_hex_digit(*e) || zpl_char_to_lower(*e) == 'x') { buf[ib++] = *e++; }
+        while (zpl_char_is_hex_digit(*e) || zpl_char_to_lower(*e) == 'x') {
+            if (ib < (zpl_isize)sizeof(buf) - 1) buf[ib++] = *e;
+            ++e;
+        }
 
         if (*e == '.') {
             node_type = ZPL_ADT_TYPE_REAL;
@@ -424,12 +427,18 @@ char *zpl_adt_parse_number(zpl_adt_node *node, char* base_str) {
             zpl_u32 step = 0;
 
             do {
-                buf[ib++] = *e;
+                if (ib < (zpl_isize)sizeof(buf) - 1) buf[ib++] = *e;
                 ++step;
             } while (zpl_char_is_digit(*++e));
 
-            if (step < 2) { buf[ib++] = '0'; }
+            if (step < 2 && ib < (zpl_isize)sizeof(buf) - 1) { buf[ib++] = '0'; }
         }
+    }
+
+    /* keep the fractional-part analysis below in-bounds when the token was truncated */
+    if (node_type == ZPL_ADT_TYPE_REAL && ib > 0 && !zpl_memchr(buf, '.', ib)) {
+        if (ib < (zpl_isize)sizeof(buf) - 1) buf[ib++] = '.';
+        else buf[ib - 1] = '.';
     }
 
     /* check if we have a dot here, this is a false positive (IP address, ...) */
@@ -446,7 +455,10 @@ char *zpl_adt_parse_number(zpl_adt_node *node, char* base_str) {
         if (*e == '+' || *e == '-' || zpl_char_is_digit(*e)) {
             if (*e == '-') { eb = 0.1f; }
             if (!zpl_char_is_digit(*e)) { ++e; }
-            while (zpl_char_is_digit(*e)) { expbuf[expi++] = *e++; }
+            while (zpl_char_is_digit(*e)) {
+                if (expi < (zpl_isize)sizeof(expbuf) - 1) expbuf[expi++] = *e;
+                ++e;
+            }
         }
 
         orig_exp = exp = (zpl_u8)zpl_str_to_i64(expbuf, NULL, 10);
