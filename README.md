@@ -34,12 +34,12 @@ There are several options in getting hands-on zpl:
 
 ## 1. Via CLI (the simplest option)
 ```sh
-curl -L https://zpl.pw/ > zpl.h
+curl -fL https://github.com/zpl-c/zpl/releases/download/19.5.0/zpl.h -o zpl.h
 # OR
-wget https://zpl.pw/ -O zpl.h
+wget https://github.com/zpl-c/zpl/releases/download/19.5.0/zpl.h -O zpl.h
 ```
 
-This approach will download the latest release of zpl with everything prepared for you.
+These commands download the ready-to-use single header from the ZPL 19.5.0 release.
 
 ## 2. Via GitHub releases page
 * Navigate to the [releases page](https://github.com/zpl-c/zpl/releases) of the zpl repository and pick the version you want to use. Each release contains the distributed version of zpl for you to use easily.
