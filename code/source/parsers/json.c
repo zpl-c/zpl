@@ -119,6 +119,8 @@ char *zpl__json_parse_array(zpl_adt_node *obj, char *base, zpl_allocator a, zpl_
     while (*p) {
         p = zpl__json_trim(p, false);
 
+        if (!*p) break;
+
         if (*p == ']') {
             return p;
         }
@@ -145,7 +147,7 @@ char *zpl__json_parse_array(zpl_adt_node *obj, char *base, zpl_allocator a, zpl_
         }
     }
 
-    *err_code = ZPL_JSON_ERROR_INTERNAL;
+    *err_code = ZPL_JSON_ERROR_ARRAY_LEFT_OPEN;
     return NULL;
 }
 
@@ -160,6 +162,10 @@ char *zpl__json_parse_value(zpl_adt_node *obj, char *base, zpl_allocator a, zpl_
         b = e = p + 1;
         obj->string = b;
         e = cast(char *)zpl_str_skip_literal(e, c);
+        if (!*e) {
+            *err_code = ZPL_JSON_ERROR_INVALID_VALUE;
+            return NULL;
+        }
         *e = '\0', p = e + 1;
     } else if (zpl_char_is_alpha(*p) || (*p == '-' && !zpl_char_is_digit(*(p + 1)))) {
         /* handle constants */
@@ -210,6 +216,11 @@ char *zpl__json_parse_value(zpl_adt_node *obj, char *base, zpl_allocator a, zpl_
     } else if (!!zpl_strchr("[{", *p)) {
         /* handle compound objects */
         p = zpl__json_parse_object(obj, p, a, err_code);
+        if (!p) {
+            /* The parent does not own this branch until it is appended. */
+            zpl_json_free(obj);
+            return NULL;
+        }
         ++p;
     }
 
@@ -221,7 +232,8 @@ char *zpl__json_parse_object(zpl_adt_node *obj, char *base, zpl_allocator a, zpl
     char *p = base;
 
     p = zpl__json_trim(p, false);
-    /**/ if (*p == '{') { ++p; }
+    zpl_b32 has_brace = *p == '{';
+    if (has_brace) { ++p; }
     else if (*p == '[') { /* special case for when we call this func on an array. */
         ++p;
         obj->type = ZPL_ADT_TYPE_ARRAY;
@@ -237,6 +249,7 @@ char *zpl__json_parse_object(zpl_adt_node *obj, char *base, zpl_allocator a, zpl
     do {
         zpl_adt_node node = { 0 };
         p = zpl__json_trim(p, false);
+        if (!*p) break;
         if (*p == '}' && obj->type == ZPL_ADT_TYPE_OBJECT) return p;
         else if (*p == ']' && obj->type == ZPL_ADT_TYPE_ARRAY) return p;
         else if (!!zpl_strchr("}]", *p)) {
@@ -249,6 +262,10 @@ char *zpl__json_parse_object(zpl_adt_node *obj, char *base, zpl_allocator a, zpl
         p = zpl__json_parse_name(&node, p, err_code);
         if (err_code && *err_code != ZPL_JSON_ERROR_NONE) { return NULL; }
         p = zpl__json_trim(p + 1, false);
+        if (!*p) {
+            *err_code = ZPL_JSON_ERROR_INVALID_VALUE;
+            return NULL;
+        }
         p = zpl__json_parse_value(&node, p, a, err_code);
         if (err_code && *err_code != ZPL_JSON_ERROR_NONE) { return NULL; }
 
@@ -256,6 +273,7 @@ char *zpl__json_parse_object(zpl_adt_node *obj, char *base, zpl_allocator a, zpl
 
         char *end_p = p; zpl_unused(end_p);
         p = zpl__json_trim(p, true);
+        if (!*p) break;
 
         /* this code analyses the keyvalue pair delimiter used in the packet. */
         if (zpl__json_is_delim_char(*p)) {
@@ -270,13 +288,14 @@ char *zpl__json_parse_object(zpl_adt_node *obj, char *base, zpl_allocator a, zpl
                 n->delim_line_width = cast(zpl_u8)(p-end_p);
             }
 #endif
-            if (*p == 0) {
-                return p;
-            }
             ++p;
         }
         p = zpl__json_trim(p, false);
     } while (*p);
+    if (has_brace) {
+        *err_code = ZPL_JSON_ERROR_OBJECT_END_PAIR_MISMATCHED;
+        return NULL;
+    }
     return p;
 }
 
@@ -296,6 +315,10 @@ char *zpl__json_parse_name(zpl_adt_node *node, char *base, zpl_u8 *err_code) {
             char c = *p;
             b = ++p;
             e = cast(char *)zpl_str_control_skip(b, c);
+            if (!*e) {
+                *err_code = ZPL_JSON_ERROR_INVALID_NAME;
+                return NULL;
+            }
             node->name = b;
 
             /* we can safely null-terminate here, since "e" points to the quote pair end. */
@@ -315,7 +338,7 @@ char *zpl__json_parse_name(zpl_adt_node *node, char *base, zpl_u8 *err_code) {
         node->assign_line_width = cast(zpl_u8)(p-assign_p);
 #endif
 
-        if (*p && !zpl__json_is_assign_char(*p)) {
+        if (!*p || !zpl__json_is_assign_char(*p)) {
             ZPL_JSON_ASSERT("invalid assignment");
             *err_code = ZPL_JSON_ERROR_INVALID_ASSIGNMENT;
             return NULL;
@@ -352,16 +375,16 @@ char *zpl__json_parse_name(zpl_adt_node *node, char *base, zpl_u8 *err_code) {
 char *zpl__json_trim(char *base, zpl_b32 catch_newline) {
     ZPL_ASSERT_NOT_NULL(base);
     char *p = base;
-    do {
+    while (*p) {
         if (zpl_str_has_prefix(p, "//")) {
-            const char *e = zpl_str_skip(p, '\n');
-            p += (e-p);
+            p = cast(char *)zpl_str_skip(p, '\n');
+            continue;
         }
         else if (zpl_str_has_prefix(p, "/*")) {
             const char *e = zpl_str_skip(p+2, '*');
             if (*e && *(e+1) == '/') {
-                e+=2; /* advance past end comment block */
-                p += (e-p);
+                p = cast(char *)e + 2;
+                continue;
             }
         }
         else if (*p == '\n' && catch_newline) {
@@ -370,8 +393,9 @@ char *zpl__json_trim(char *base, zpl_b32 catch_newline) {
         else if (!zpl_char_is_space(*p)) {
             return p;
         }
-    } while (*p++);
-    return NULL;
+        ++p;
+    }
+    return p;
 }
 
 zpl_b8 zpl_json_write(zpl_file *f, zpl_adt_node *o, zpl_isize indent) {
