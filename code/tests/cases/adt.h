@@ -138,4 +138,21 @@ MODULE(adt, {
 
         EQUALS(2, node->integer);
     });
+    IT("bounds-checks long numeric literals and exponents", {
+        zpl_adt_node node = {0};
+        char long_real[] = "3.1415926535897932384626433832795028841971693993751";
+        char *end = zpl_adt_parse_number(&node, long_real);
+        EQUALS(*end, '\0');
+        EQUALS(node.type, ZPL_ADT_TYPE_REAL);
+
+        char long_int_dot[] = "12345678901234567890123456789012345678901234567890.5";
+        end = zpl_adt_parse_number(&node, long_int_dot);
+        EQUALS(*end, '\0');
+        EQUALS(node.type, ZPL_ADT_TYPE_REAL);
+
+        char long_exp[] = "1.5e12345678901234567890";
+        end = zpl_adt_parse_number(&node, long_exp);
+        EQUALS(*end, '\0');
+        EQUALS(node.type, ZPL_ADT_TYPE_REAL);
+    });
 });
