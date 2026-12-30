@@ -103,6 +103,24 @@ MODULE(json5_parser, {
         EQUALS(zpl_array_count(r.nodes), 0);
     });
 
+    IT("keeps the closing brace right after a block comment", {
+        char t[] = "{a=1/*end*/}";
+        __PARSE();
+
+        EQUALS(err, ZPL_JSON_ERROR_NONE);
+        EQUALS(zpl_array_count(r.nodes), 1);
+        EQUALS(r.nodes[0].integer, 1);
+    });
+
+    IT("releases an incomplete nested object ending in a comment", {
+        char t[] = "a={b=1 // end";
+        zpl_json_object root = {0};
+        zpl_u8 err = zpl_json_parse(&root, t, zpl_heap());
+        zpl_json_free(&root);
+
+        EQUALS(err, ZPL_JSON_ERROR_OBJECT_END_PAIR_MISMATCHED);
+    });
+
     IT("reports incomplete input after a comment", {
         zpl_string t = zpl_string_make(mem_alloc, "[1, // end");
         __PARSE();

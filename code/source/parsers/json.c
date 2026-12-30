@@ -216,7 +216,11 @@ char *zpl__json_parse_value(zpl_adt_node *obj, char *base, zpl_allocator a, zpl_
     } else if (!!zpl_strchr("[{", *p)) {
         /* handle compound objects */
         p = zpl__json_parse_object(obj, p, a, err_code);
-        if (!p || *err_code != ZPL_JSON_ERROR_NONE) return NULL;
+        if (!p) {
+            /* The parent does not own this branch until it is appended. */
+            zpl_json_free(obj);
+            return NULL;
+        }
         ++p;
     }
 
@@ -226,10 +230,10 @@ char *zpl__json_parse_value(zpl_adt_node *obj, char *base, zpl_allocator a, zpl_
 char *zpl__json_parse_object(zpl_adt_node *obj, char *base, zpl_allocator a, zpl_u8 *err_code) {
     ZPL_ASSERT(obj && base);
     char *p = base;
-    zpl_b32 has_brace = false;
 
     p = zpl__json_trim(p, false);
-    /**/ if (*p == '{') { ++p; has_brace = true; }
+    zpl_b32 has_brace = *p == '{';
+    if (has_brace) { ++p; }
     else if (*p == '[') { /* special case for when we call this func on an array. */
         ++p;
         obj->type = ZPL_ADT_TYPE_ARRAY;
@@ -269,10 +273,7 @@ char *zpl__json_parse_object(zpl_adt_node *obj, char *base, zpl_allocator a, zpl
 
         char *end_p = p; zpl_unused(end_p);
         p = zpl__json_trim(p, true);
-        if (!*p && has_brace) {
-            *err_code = ZPL_JSON_ERROR_OBJECT_END_PAIR_MISMATCHED;
-            return NULL;
-        }
+        if (!*p) break;
 
         /* this code analyses the keyvalue pair delimiter used in the packet. */
         if (zpl__json_is_delim_char(*p)) {
@@ -287,14 +288,14 @@ char *zpl__json_parse_object(zpl_adt_node *obj, char *base, zpl_allocator a, zpl
                 n->delim_line_width = cast(zpl_u8)(p-end_p);
             }
 #endif
-            if (*p == 0) {
-                return p;
-            }
             ++p;
         }
         p = zpl__json_trim(p, false);
     } while (*p);
-    if (has_brace) *err_code = ZPL_JSON_ERROR_OBJECT_END_PAIR_MISMATCHED;
+    if (has_brace) {
+        *err_code = ZPL_JSON_ERROR_OBJECT_END_PAIR_MISMATCHED;
+        return NULL;
+    }
     return p;
 }
 
@@ -376,14 +377,14 @@ char *zpl__json_trim(char *base, zpl_b32 catch_newline) {
     char *p = base;
     while (*p) {
         if (zpl_str_has_prefix(p, "//")) {
-            const char *e = zpl_str_skip(p, '\n');
-            p += (e-p);
+            p = cast(char *)zpl_str_skip(p, '\n');
+            continue;
         }
         else if (zpl_str_has_prefix(p, "/*")) {
             const char *e = zpl_str_skip(p+2, '*');
             if (*e && *(e+1) == '/') {
-                e+=2; /* advance past end comment block */
-                p += (e-p);
+                p = cast(char *)e + 2;
+                continue;
             }
         }
         else if (*p == '\n' && catch_newline) {
@@ -392,7 +393,6 @@ char *zpl__json_trim(char *base, zpl_b32 catch_newline) {
         else if (!zpl_char_is_space(*p)) {
             return p;
         }
-        if (!*p) break;
         ++p;
     }
     return p;
