@@ -124,11 +124,13 @@ typedef struct {
 
 zpl_internal zpl_isize zpl__print_string(char *text, zpl_isize max_len, zpl__format_info *info, char const *str) {
     zpl_isize res = 0, len = 0;
-    zpl_isize remaining = max_len;
+    zpl_isize cap = max_len > 0 ? max_len - 1 : 0;
     char *begin = text;
 
-    if (str == NULL && max_len >= 6) {
-        res += zpl_strlcpy(text, "(null)", 6);
+    if (str == NULL) {
+        if (cap >= 6) {
+            res += zpl_strlcpy(text, "(null)", 6);
+        }
         return res;
     }
 
@@ -143,7 +145,7 @@ zpl_internal zpl_isize zpl__print_string(char *text, zpl_isize max_len, zpl__for
 
     if (info && (info->width == 0 || info->flags & ZPL_FMT_MINUS)) {
         if (info->precision > 0) len = info->precision < len ? info->precision : len;
-        if (res+len > max_len) return res;
+        if (res + len > cap) return res;
         res += zpl_strlcpy(text, str, len);
         text += res;
 
@@ -151,20 +153,21 @@ zpl_internal zpl_isize zpl__print_string(char *text, zpl_isize max_len, zpl__for
             zpl_isize padding = info->width - len;
 
             char pad = (info->flags & ZPL_FMT_ZERO) ? '0' : ' ';
-            while (padding-- > 0 && remaining-- > 0) *text++ = pad, res++;
+            while (padding-- > 0 && res < cap) *text++ = pad, res++;
         }
     } else {
         if (info && (info->width > res)) {
             zpl_isize padding = info->width - len;
             char pad = (info->flags & ZPL_FMT_ZERO) ? '0' : ' ';
-            while (padding-- > 0 && remaining-- > 0) *text++ = pad, res++;
+            while (padding-- > 0 && res < cap) *text++ = pad, res++;
         }
 
-        if (res+len > max_len) return res;
+        if (res + len > cap) return res;
         res += zpl_strlcpy(text, str, len);
     }
 
-    if (info) {
+    if (info && max_len > 0) {
+        begin[res] = '\0';
         if (info->flags & ZPL_FMT_UPPER)
             zpl_str_to_upper(begin);
         else if (info->flags & ZPL_FMT_LOWER)
@@ -182,7 +185,9 @@ zpl_internal zpl_isize zpl__print_char(char *text, zpl_isize max_len, zpl__forma
 
 zpl_internal zpl_isize zpl__print_repeated_char(char *text, zpl_isize max_len, zpl__format_info *info, char arg) {
     zpl_isize res = 0;
+    zpl_isize cap = max_len > 0 ? max_len - 1 : 0;
     zpl_i32 rem = (info) ? (info->width > 0) ? info->width : 1 : 1;
+    if (rem > cap) rem = cast(zpl_i32) cap;
     res = rem;
     while (rem-- > 0) *text++ = arg;
 
@@ -209,12 +214,10 @@ zpl_internal zpl_isize zpl__print_f64(char *text, zpl_isize max_len, zpl__format
     if (arg) {
         zpl_u64 value;
         if (arg < 0) {
-            if (remaining > 1) *text = '-', remaining--;
-            text++;
+            if (remaining > 1) { *text++ = '-'; remaining--; }
             arg = -arg;
         } else if (info->flags & ZPL_FMT_MINUS) {
-            if (remaining > 1) *text = '+', remaining--;
-            text++;
+            if (remaining > 1) { *text++ = '+'; remaining--; }
         }
 
         value = cast(zpl_u64) arg;
@@ -231,8 +234,7 @@ zpl_internal zpl_isize zpl__print_f64(char *text, zpl_isize max_len, zpl__format
 
         if ((info->flags & ZPL_FMT_ALT) || info->precision > 0) {
             zpl_i64 mult = 10;
-            if (remaining > 1) *text = '.', remaining--;
-            text++;
+            if (remaining > 1) { *text++ = '.'; remaining--; }
             while (info->precision-- > 0) {
                 value = cast(zpl_u64)(arg * mult);
                 len = zpl__print_u64(text, remaining, NULL, value);
@@ -246,11 +248,9 @@ zpl_internal zpl_isize zpl__print_f64(char *text, zpl_isize max_len, zpl__format
             }
         }
     } else {
-        if (remaining > 1) *text = '0', remaining--;
-        text++;
+        if (remaining > 1) { *text++ = '0'; remaining--; }
         if (info->flags & ZPL_FMT_ALT) {
-            if (remaining > 1) *text = '.', remaining--;
-            text++;
+            if (remaining > 1) { *text++ = '.'; remaining--; }
         }
     }
 
@@ -264,15 +264,12 @@ zpl_internal zpl_isize zpl__print_f64(char *text, zpl_isize max_len, zpl__format
             if ((text_begin + len + width) < end) *(text_begin + len + width) = *(text_begin + len);
         }
 
-        len = width;
+        len = zpl_min(width, remaining > 1 ? remaining - 1 : 0);
         text += len;
-        if (len >= remaining)
-            remaining = zpl_min(remaining, 1);
-        else
-            remaining -= len;
+        remaining -= len;
 
-        while (len--) {
-            if (text_begin + len < end) text_begin[len] = fill;
+        while (width--) {
+            if (text_begin + width < end) text_begin[width] = fill;
         }
     }
 
@@ -283,12 +280,22 @@ ZPL_NEVER_INLINE zpl_isize zpl_snprintf_va(char *text, zpl_isize max_len, char c
     char const *text_begin = text;
     zpl_isize remaining = max_len, res;
 
+    if (max_len <= 0) return -1;
+
     while (*fmt) {
         zpl__format_info info = { 0 };
         zpl_isize len = 0;
         info.precision = -1;
 
-        while (*fmt && *fmt != '%' && remaining) *text++ = *fmt++;
+        while (*fmt && *fmt != '%') {
+            if (remaining > 1) {
+                *text++ = *fmt;
+                remaining--;
+            }
+            fmt++;
+        }
+
+        if (!*fmt) break;
 
         if (*fmt == '%') {
             do {

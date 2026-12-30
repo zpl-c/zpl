@@ -26,6 +26,23 @@ MODULE(print, {
         zpl_mfree(test);
     });
 
+    IT("does not write past buffer bounds in zpl_snprintf", {
+        char guard[8];
+        zpl_memset(guard, 'Z', sizeof(guard));
+        zpl_snprintf(guard, 4, "%d", 1234);
+        EQUALS(guard[4], 'Z');
+
+        zpl_memset(guard, 'Z', sizeof(guard));
+        zpl_snprintf(guard, 4, "abcdef");
+        STREQUALS(guard, "abc");
+        EQUALS(guard[4], 'Z');
+
+        zpl_memset(guard, 'Z', sizeof(guard));
+        zpl_snprintf(guard, 4, "%10r", 'a');
+        STREQUALS(guard, "aaa");
+        EQUALS(guard[4], 'Z');
+    });
+
     IT("can print hexadecimal floating-point value", {
         SKIP();
     });

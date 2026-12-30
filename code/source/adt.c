@@ -393,6 +393,7 @@ char *zpl_adt_parse_number(zpl_adt_node *node, char* base_str) {
 
     zpl_isize ib = 0;
     char buf[48] = { 0 };
+    zpl_isize buf_cap = zpl_size_of(buf) - 1;
 
     if (*e == '+')
         ++e;
@@ -406,7 +407,7 @@ char *zpl_adt_parse_number(zpl_adt_node *node, char* base_str) {
         lead_digit = false;
         buf[ib++] = '0';
         do {
-            buf[ib++] = *e;
+            if (ib < buf_cap) { buf[ib++] = *e; }
         } while (zpl_char_is_digit(*++e));
     } else {
         if (!zpl_strncmp(e, "0x", 2) || !zpl_strncmp(e, "0X", 2)) { node_props = ZPL_ADT_PROPS_IS_HEX; }
@@ -416,7 +417,10 @@ char *zpl_adt_parse_number(zpl_adt_node *node, char* base_str) {
             return ++base_str;
         }
 
-        while (zpl_char_is_hex_digit(*e) || zpl_char_to_lower(*e) == 'x') { buf[ib++] = *e++; }
+        while (zpl_char_is_hex_digit(*e) || zpl_char_to_lower(*e) == 'x') {
+            if (ib < buf_cap) { buf[ib++] = *e; }
+            e++;
+        }
 
         if (*e == '.') {
             node_type = ZPL_ADT_TYPE_REAL;
@@ -424,11 +428,11 @@ char *zpl_adt_parse_number(zpl_adt_node *node, char* base_str) {
             zpl_u32 step = 0;
 
             do {
-                buf[ib++] = *e;
+                if (ib < buf_cap) { buf[ib++] = *e; }
                 ++step;
             } while (zpl_char_is_digit(*++e));
 
-            if (step < 2) { buf[ib++] = '0'; }
+            if (step < 2 && ib < buf_cap) { buf[ib++] = '0'; }
         }
     }
 
@@ -440,13 +444,17 @@ char *zpl_adt_parse_number(zpl_adt_node *node, char* base_str) {
     zpl_f32 eb = 10;
     char expbuf[6] = { 0 };
     zpl_isize expi = 0;
+    zpl_isize expbuf_cap = zpl_size_of(expbuf) - 1;
 
     if (*e && !!zpl_strchr("eE", *e)) {
         ++e;
         if (*e == '+' || *e == '-' || zpl_char_is_digit(*e)) {
             if (*e == '-') { eb = 0.1f; }
             if (!zpl_char_is_digit(*e)) { ++e; }
-            while (zpl_char_is_digit(*e)) { expbuf[expi++] = *e++; }
+            while (zpl_char_is_digit(*e)) {
+                if (expi < expbuf_cap) { expbuf[expi++] = *e; }
+                e++;
+            }
         }
 
         orig_exp = exp = (zpl_u8)zpl_str_to_i64(expbuf, NULL, 10);
@@ -467,13 +475,15 @@ char *zpl_adt_parse_number(zpl_adt_node *node, char* base_str) {
 #ifndef ZPL_PARSER_DISABLE_ANALYSIS
         char *q = buf, *base_string = q, *base_string2 = q;
         base_string = cast(char *)zpl_str_skip(base_string, '.');
-        *base_string = '\0';
-        base_string2 = base_string + 1;
-        char *base_string_off = base_string2;
-        while (*base_string_off++ == '0') base2_offset++;
+        if (*base_string == '.') {
+            *base_string = '\0';
+            base_string2 = base_string + 1;
+            char *base_string_off = base_string2;
+            while (*base_string_off++ == '0') base2_offset++;
+            base2 = (zpl_i32)zpl_str_to_i64(base_string2, 0, 0);
+        }
 
         base = (zpl_i32)zpl_str_to_i64(q, 0, 0);
-        base2 = (zpl_i32)zpl_str_to_i64(base_string2, 0, 0);
         if (exp) {
             exp = exp * (!(eb == 10.0f) ? -1 : 1);
             node_props = ZPL_ADT_PROPS_IS_EXP;
