@@ -1,3 +1,7 @@
+19.5.1  - json: handle comments at end of input and incomplete nested values.
+        - adt: bound long numeric literals and exponents.
+        - print: keep formatted output within the caller's buffer.
+
 19.5.0  - math: implemented hypot(x) function (Arin-Grigoras)
 19.4.1  - file: zpl_file_read_contents now ignores folders.
 19.4.0  - json: introduce support for ZPL_JSON_INDENT_STYLE_COMPACT output (rheatley-pervasid)
