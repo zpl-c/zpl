@@ -85,6 +85,31 @@ MODULE(json5_parser, {
         EQUALS(r.nodes[0].integer, 123);
     });
 
+    IT("parses a cfg value followed by a comment at end of input", {
+        zpl_string t = zpl_string_make(mem_alloc, "a = 1\n// end");
+        __PARSE();
+
+        EQUALS(err, ZPL_JSON_ERROR_NONE);
+        EQUALS(zpl_array_count(r.nodes), 1);
+        EQUALS(r.nodes[0].integer, 1);
+    });
+
+    IT("parses a document containing only a comment", {
+        zpl_string t = zpl_string_make(mem_alloc, "// only");
+        __PARSE();
+
+        EQUALS(err, ZPL_JSON_ERROR_NONE);
+        EQUALS(r.type, ZPL_ADT_TYPE_OBJECT);
+        EQUALS(zpl_array_count(r.nodes), 0);
+    });
+
+    IT("reports incomplete input after a comment", {
+        zpl_string t = zpl_string_make(mem_alloc, "[1, // end");
+        __PARSE();
+
+        EQUALS(err, ZPL_JSON_ERROR_ARRAY_LEFT_OPEN);
+    });
+
     IT("parses commented JSON5 array", {
         zpl_string t = zpl_string_make(mem_alloc, "[/* TEST CODE */ 123 ]");
         __PARSE();
@@ -301,7 +326,10 @@ MODULE(json5_parser, {
             zpl_allocator allocator = zpl_arena_allocator(&arena);
 
             zpl_json_object r={0};
-            zpl_u8 err = zpl_json_parse(&r, (char *)t, allocator);
+            char *input = zpl_malloc(zpl_strlen(t) + 1);
+            zpl_memcopy(input, t, zpl_strlen(t) + 1);
+            zpl_u8 err = zpl_json_parse(&r, input, allocator);
+            zpl_mfree(input);
 			if (err == ZPL_JSON_ERROR_OUT_OF_MEMORY)
 				continue;
             EQUALS(err, ZPL_JSON_ERROR_NONE);
