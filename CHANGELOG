@@ -1,3 +1,6 @@
+19.5.2  - math: fix floor and ceil for whole numbers, signed modulo and angle differences (FilipNowakowicz).
+        - build: support CMake 4 in Windows CI.
+
 19.5.1  - json: handle comments at end of input and incomplete nested values.
         - adt: bound long numeric literals and exponents.
         - print: keep formatted output within the caller's buffer.
